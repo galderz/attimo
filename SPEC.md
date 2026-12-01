@@ -944,6 +944,8 @@ jobs:
 - Log every AWS API call at DEBUG level for troubleshooting
 - Show clear error messages with actionable instructions
 - Validate AWS credentials before attempting any operation
+- Create security groups with SSH (port 22) as their only ingress
+- Keep the managed SSH private key owner-only (mode 600)
 - Follow incus-spawn code conventions (Aesh commands, Jackson YAML config, record types)
 
 ### Ask first:
@@ -957,6 +959,10 @@ jobs:
 - Leave AWS resources running after `ato aws destroy`
 - Run tests that make real AWS API calls
 - Commit AWS account IDs, keys, or secrets
+- Commit or post IP addresses, instance FQDNs or Blue Hat host names (in code, tests, docs, issues or PRs)
+- Open any port other than SSH in a security group attimo creates
+- Copy the managed SSH private key to an instance, print it, or log it
+- Let a template run anything on the user's host: templates configure the instance only, and a project-local one (`.attimo/images/`) is untrusted input
 - Remove failing tests without understanding why they fail
 
 ## Success Criteria
