@@ -1,35 +1,67 @@
 # Agent instructions
 
-Use project-local skills from `.pi/skills/agent-skills` when relevant.
+attimo (`ato`) is a CLI and TUI that gives OpenJDK engineers a cloud machine with the CPU features
+they need (AWS spot instances, Blue Hat VMs) and tears everything down afterwards. `SPEC.md` is the
+specification and the design record; `CONTRIBUTING.md` covers setup, tests and code style;
+`README.md` is the user's guide.
 
-### Getting Started (New Session)
+## How work arrives
 
-1. **Read `PROGRESS.md` first** — current status, completed work, next tasks, backlog
-2. Read `SPEC.md` for full specification and design decisions
-3. Read `PLAN.md` for the implementation plan and task breakdown
-4. Run `mvn test` and `mvn verify -DskipITs=false` to verify the codebase is healthy
-5. Pick up from the **Next Tasks** section in `PROGRESS.md`
+Work is tracked in GitHub issues on `galderz/attimo`. Most of it is done by agents that a
+coordinator dispatches, each in its own box with a brief for its role (implement, review, triage,
+...): when you have such a brief, it says what to do and in what order, and this file gives the
+project's rules. In your own interactive session, start from an issue too, not from `PROGRESS.md` or
+`PLAN.md`, which are history. The previous manual way of working (its instructions, skills and
+review script) is kept in `manual/` (see `manual/README.md`).
 
-### Core Rules
+## Build and test
 
-- If a task matches a skill, you MUST invoke it
-- Skills are located in `skills/<skill-name>/SKILL.md`
-- Never implement directly if a skill applies
-- Always follow the skill instructions exactly (do not partially apply them)
-- **Every code change** must consider both unit tests (`*Test.java`) and integration tests (`*IT.java`)
-- **Never store keys or secrets** in source — generate programmatically (see `TestKeys.java`)
-- **Git commit** each logical unit of work with a descriptive message
-- **Update `PROGRESS.md`** at the end of each session with: completed tasks, new backlog items, decisions made
-- **Format with jfmt** before committing: `./jfmtw src/main/java/... src/test/java/...` (see `SPEC.md`)
-- Follow the code style: K&R braces, explicit types (no `var`), jfmt-formatted (see `SPEC.md`)
+```shell
+mvn package                     # build
+mvn test                        # unit tests: no cloud, no containers (well under a minute)
+systemctl --user start podman.socket
+DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock TESTCONTAINERS_RYUK_DISABLED=true \
+  mvn verify -DskipITs=false    # integration tests: LocalStack and the Blue Hat dummy server
+```
 
-### Intent → Skill Mapping
+Run long builds as one foreground command into a log and read its summary
+(`grep -E 'Tests run:|FAIL|ERROR|BUILD'`), not the whole output.
 
-Prefer these workflows:
-- `spec-driven-development`, then `incremental-implementation`, `test-driven-development` for feature work
-- `planning-and-task-breakdown` for planning or breakdown
-- `debugging-and-error-recovery` for fixing bugs, handling failures or dealing with unexpected behavior
-- `code-review-and-quality` before final answers or PR-ready changes or code reviews
-- `code-simplification` for code refactoring and simplification
-- `api-and-interface-design` for API and interface design
-- `frontend-ui-engineering` for UI work
+## Code style
+
+- Format with jfmt before committing: `./jfmtw <files>`; `./jfmtw --check <files>` verifies. The
+  pre-commit hook (installed by Maven) rejects unformatted Java.
+- K&R braces, explicit types: **no `var`**. Records where they fit. More in `CONTRIBUTING.md`, "Code
+  style", and `SPEC.md`, "Code Style".
+- Reuse the seams the code already has: `Environment.configDir(<cloud>)` for every config and state
+  path, `BaseCommand` for commands, the shared SSH code (`ssh/`) for every remote host.
+
+## Tests
+
+- **Zero cloud cost**: no test touches real AWS or Blue Hat (`SPEC.md`, "Testing Strategy"). Unit
+  tests mock; integration tests (`*IT.java`) use LocalStack and the dummy server.
+- Every code change considers both unit tests (`*Test.java`) and integration tests (`*IT.java`). A
+  bug fix gets a deterministic regression test that fails without the fix, when one is worth having.
+- **Never commit keys or secrets**: generate them at run time (`TestKeys.java`).
+
+## Cloud invariants and boundaries
+
+- Every resource attimo creates is tagged `attimo:managed` with its session, and a destroy, a failed
+  request or an interruption leaves none behind.
+- `SPEC.md`, "Boundaries", is binding: "Never do" is never done, and nothing offers a way to switch
+  a protection off; "Ask first" (a new dependency, the ISA mapping schema, a new AWS service, the
+  config file format) is the maintainer's decision before any code.
+- No AWS account ID, IP address, instance FQDN or Blue Hat host name in code, tests, logs, commits,
+  issues or PR text.
+- An agent box cannot reach a real cloud. A change that needs one (AWS or Blue Hat behaviour beyond
+  what LocalStack and the dummy server show) is verified by the maintainer by hand: say exactly what
+  to run, and never call a real cloud from a box.
+
+## Keeping things in sync
+
+- A change to a command, an option, a config or state field, a cloud, a template or tool field, an
+  ISA mapping or a test rule updates `README.md`, `CONTRIBUTING.md` and `SPEC.md` in the same commit.
+- What a future reader needs (a decision, a trade-off, an idea set aside) goes into the repository,
+  in `SPEC.md` (an idea parked goes under a "Considered and deferred" section at its end, created
+  when first needed), not only into a PR thread or a session's memory.
+- Commit each logical unit of work with a message that says why.
